@@ -1,0 +1,56 @@
+# Local development stack: `docker compose up --build`, then open http://localhost:8080
+# The same images run in CI (integration job) and, from phase 3, on Kubernetes.
+name: shortlink
+
+x-app-env: &app-env
+  DATABASE_URL: postgresql://shortlink:shortlink@postgres:5432/shortlink
+  REDIS_URL: redis://redis:6379/0
+
+services:
+  postgres:
+    image: postgres:17-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
+    environment:
+      POSTGRES_USER: shortlink
+      POSTGRES_PASSWORD: shortlink  # local only — real secrets come from Secret Manager in phase 3
+      POSTGRES_DB: shortlink
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shortlink -d shortlink"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:8-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: ./services/api
+    environment:
+      <<: *app-env
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    ports: ["8000:8000"]
+
+  worker:
+    build: ./services/worker
+    environment:
+      <<: *app-env
+    depends_on:
+      api: { condition: service_healthy }  # the API creates the schema on startup
+
+  frontend:
+    build: ./services/frontend
+    environment:
+      API_UPSTREAM: http://api:8000
+    depends_on:
+      api: { condition: service_healthy }
+    ports: ["8080:8080"]
+
+volumes:
+  pgdata:
