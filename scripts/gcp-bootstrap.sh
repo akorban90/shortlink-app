@@ -25,6 +25,26 @@ PROVIDER="shortlink-app"
 SA_EMAIL="${SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com"
 step() { printf '\n\033[1;34m==> %s\033[0m\n' "$*"; }
 
+# IAM is eventually consistent: a service account or pool created seconds ago may not be
+# visible to other Google services yet, so the first binding attempt can fail with
+# "does not exist". Retry with exponential backoff (5s, 10s, 20s, 30s, 30s → ~95s total)
+# instead of failing the whole bootstrap. Any other persistent error still fails after the
+# last attempt, so real mistakes are not hidden.
+retry() {
+  local attempt=1 max_attempts="${RETRY_ATTEMPTS:-6}" delay=5
+  until "$@"; do
+    if (( attempt >= max_attempts )); then
+      printf '  giving up after %d attempts: %s\n' "${attempt}" "$*" >&2
+      return 1
+    fi
+    printf '  attempt %d failed (IAM changes can take a minute to propagate); retrying in %ds...\n' \
+      "${attempt}" "${delay}" >&2
+    sleep "${delay}"
+    attempt=$((attempt + 1))
+    delay=$((delay * 2 > 30 ? 30 : delay * 2))
+  done
+}
+
 step "Using project ${PROJECT_ID}, region ${REGION}, repo ${GITHUB_REPO}"
 gcloud config set project "${PROJECT_ID}" >/dev/null
 PROJECT_NUMBER="$(gcloud projects describe "${PROJECT_ID}" --format='value(projectNumber)')"
@@ -51,7 +71,7 @@ if ! gcloud iam service-accounts describe "${SA_EMAIL}" >/dev/null 2>&1; then
 fi
 
 step "Least privilege: writer on THIS registry repo only (not project-wide)"
-gcloud artifacts repositories add-iam-policy-binding "${AR_REPO}" \
+retry gcloud artifacts repositories add-iam-policy-binding "${AR_REPO}" \
   --location="${REGION}" \
   --member="serviceAccount:${SA_EMAIL}" \
   --role="roles/artifactregistry.writer" >/dev/null
@@ -79,7 +99,7 @@ else
 fi
 
 step "Allow ${GITHUB_REPO} to impersonate ${SA_EMAIL}"
-gcloud iam service-accounts add-iam-policy-binding "${SA_EMAIL}" \
+retry gcloud iam service-accounts add-iam-policy-binding "${SA_EMAIL}" \
   --role="roles/iam.workloadIdentityUser" \
   --member="principalSet://iam.googleapis.com/projects/${PROJECT_NUMBER}/locations/global/workloadIdentityPools/${POOL}/attribute.repository/${GITHUB_REPO}" >/dev/null
 
