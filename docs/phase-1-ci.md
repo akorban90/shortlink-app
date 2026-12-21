@@ -171,6 +171,30 @@ a valid GitHub token for this repo's `main` branch.
 > 🔒 Further hardening (phase 6): match on `assertion.repository_id` instead of the repo name, so a deleted-and-recreated
 > repo with the same name can't inherit access.
 
+### 🔎 What actually happened while running the bootstrap
+
+The first run created the service account and then failed **less than a second later**:
+
+```
+Created service account [github-ci].
+ERROR: (gcloud.artifacts.repositories.add-iam-policy-binding) INVALID_ARGUMENT:
+Service account github-ci@foo-it2.iam.gserviceaccount.com does not exist.
+```
+
+Both lines were true. **IAM is eventually consistent:** a new identity is written in one place and reaches the other
+Google services seconds to a minute later. Artifact Registry checked before the account had reached it.
+(The `lint-condition` hint gcloud prints alongside is generic and a red herring; this binding has no condition.)
+
+- **Immediate fix:** re-run the script. It's idempotent (`describe` before `create`), so it skips what already
+  exists and finishes the rest.
+- **Permanent fix:** a `retry` helper with exponential backoff (5s, 10s, 20s, 30s, 30s) around both IAM bindings.
+  A persistent error still fails after the last attempt, so real mistakes aren't hidden.
+- **Why `set -e` mattered:** the script stopped at the first error instead of carrying on to build a WIF setup on
+  top of a service account with no permissions.
+
+AWS IAM behaves the same way (a new role can't always be assumed immediately). That's one more reason to move this
+into Terraform in phase 2: the Google provider already retries IAM calls that fail because of this delay.
+
 ---
 
 ## 6. Dependabot and CodeQL
@@ -227,6 +251,8 @@ docker buildx imagetools inspect "$IMAGE" --format '{{ json .SBOM }}' | head
 - How does keyless signing work if there's no key? What stops someone signing their own image as you?
 - Why `ignore-unfixed` on the vulnerability gate?
 - Liveness vs readiness — what goes wrong if you get them backwards?
+- A script creates a cloud identity and then fails on the next line with "does not exist". What's going on, and how
+  do you make the script robust to it?
 
 ---
 
