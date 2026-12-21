@@ -13,36 +13,19 @@ The app is intentionally simple. The platform around it is the point.
 
 ```mermaid
 flowchart LR
-    user(["User"])
-
-    subgraph app["Shortlink services"]
-        direction LR
-        fe["frontend<br/>nginx, static UI"]
-        api["api<br/>FastAPI"]
-        worker["worker<br/>click counter"]
-    end
-
-    subgraph data["Data"]
-        direction TB
-        redis[("Redis<br/>cache + click queue")]
-        pg[("Postgres<br/>links + click counts")]
-    end
-
-    user --> fe
-    fe -- "/api, /r" --> api
+    user(["User"]) --> fe["frontend<br/>nginx, static UI"]
+    fe -- "/api, /r" --> api["api<br/>FastAPI"]
+    api -- "cache, queue click" --> redis[("Redis<br/>cache + click queue")]
+    redis -- "drain" --> worker["worker<br/>click counter"]
+    worker -- "batch update" --> pg[("Postgres<br/>links + counts")]
     api -- "read / write links" --> pg
-    api -- "cache, queue clicks" --> redis
-    worker -- "drain queue" --> redis
-    worker -- "batch update" --> pg
 
     classDef start fill:#f1f5f9,stroke:#64748b,color:#0f172a
-    classDef svc fill:#e0e7ff,stroke:#4f46e5,color:#1e1b4b
+    classDef step fill:#e0e7ff,stroke:#4f46e5,color:#1e1b4b
     classDef store fill:#fef3c7,stroke:#d97706,color:#78350f
     class user start
-    class fe,api,worker svc
+    class fe,api,worker step
     class redis,pg store
-    style app fill:transparent,stroke:#94a3b8,stroke-dasharray:4 3
-    style data fill:transparent,stroke:#94a3b8,stroke-dasharray:4 3
 ```
 
 | Service | What it does | Why it exists (platform-wise) |
@@ -55,32 +38,20 @@ flowchart LR
 
 ```mermaid
 flowchart TB
-    pr(["Push or pull request"])
-
-    subgraph s1["1. Check: every push and PR"]
+    subgraph every["On every push and pull request"]
         direction LR
-        lint["Lint<br/>ruff, hadolint,<br/>shellcheck, actionlint"]
-        test["Unit tests<br/>pytest"]
-        int["Integration test<br/>docker compose<br/>+ smoke test"]
-        lint --> int
-        test --> int
+        pr(["Push or PR"]) --> lint["Lint<br/>ruff, hadolint,<br/>shellcheck, actionlint"] & test["Unit tests<br/>pytest"]
+        lint & test --> int["Integration<br/>compose + smoke test"] --> build["Build image"] --> gate{{"Trivy gate<br/>fixable HIGH<br/>or CRITICAL?"}}
     end
 
-    subgraph s2["2. Build and scan"]
-        build["Build image"] --> gate{"Trivy gate<br/>fixable HIGH<br/>or CRITICAL?"}
+    subgraph onmain["Only on main"]
+        direction LR
+        auth["Log in to GCP<br/>OIDC, no keys"] --> push["Push to Artifact Registry<br/>+ SBOM, provenance"] --> sign["Sign<br/>cosign keyless"]
     end
 
     blocked["Blocked<br/>nothing is pushed"]
-
-    subgraph s3["3. Publish: main only"]
-        direction LR
-        auth["Log in to GCP<br/>OIDC, no stored keys"] --> push["Push to<br/>Artifact Registry<br/>+ SBOM, provenance"] --> sign["Sign<br/>cosign keyless"]
-    end
-
-    pr --> s1
-    s1 --> s2
-    gate -- "found" --> blocked
-    gate -- "clean" --> s3
+    every -- "Trivy: clean" --> onmain
+    every -- "Trivy: found" --> blocked
 
     classDef start fill:#f1f5f9,stroke:#64748b,color:#0f172a
     classDef step fill:#e0e7ff,stroke:#4f46e5,color:#1e1b4b
@@ -92,9 +63,8 @@ flowchart TB
     class gate gate
     class auth,push,sign ok
     class blocked bad
-    style s1 fill:transparent,stroke:#94a3b8,stroke-dasharray:4 3
-    style s2 fill:transparent,stroke:#94a3b8,stroke-dasharray:4 3
-    style s3 fill:transparent,stroke:#16a34a,stroke-dasharray:4 3
+    style every fill:transparent,stroke:#94a3b8,stroke-dasharray:4 3
+    style onmain fill:transparent,stroke:#16a34a,stroke-dasharray:4 3
 ```
 
 **Security highlights**
