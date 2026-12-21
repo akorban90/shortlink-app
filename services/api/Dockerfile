@@ -15,7 +15,11 @@ LABEL org.opencontainers.image.source="https://github.com/akorban90/shortlink-ap
       org.opencontainers.image.title="shortlink-api"
 ENV PATH=/venv/bin:$PATH PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 APP_VERSION=$APP_VERSION
 # Apply Debian security fixes newer than the base image, and remove pip from the runtime.
-RUN apt-get update \
+# UPGRADE_DATE (set by CI to today's UTC date) is part of this layer's cache key, so the
+# upgrade really re-runs once a day instead of being reused from the build cache forever.
+ARG UPGRADE_DATE=unset
+RUN echo "OS package refresh: ${UPGRADE_DATE}" \
+ && apt-get update \
  && apt-get upgrade -y --no-install-recommends \
  && rm -rf /var/lib/apt/lists/* \
  && python -m pip uninstall -y pip

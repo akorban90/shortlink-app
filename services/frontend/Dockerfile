@@ -11,9 +11,13 @@ LABEL org.opencontainers.image.source="https://github.com/akorban90/shortlink-ap
 # curl isn't used by anything, so remove it (smaller attack surface).
 USER root
 SHELL ["/bin/ash", "-eo", "pipefail", "-c"]
+# UPGRADE_DATE (set by CI to today's UTC date) is part of this layer's cache key, so the
+# upgrade really re-runs once a day instead of being reused from the build cache forever.
+ARG UPGRADE_DATE=unset
 # Word-splitting the package list is intended here.
 # hadolint ignore=SC2046
-RUN apk upgrade --no-cache $(apk info -q | grep -v '^nginx') \
+RUN echo "OS package refresh: ${UPGRADE_DATE}" \
+ && apk upgrade --no-cache $(apk info -q | grep -v '^nginx') \
  && apk del --no-cache curl
 USER 101
 
