@@ -13,17 +13,14 @@ The app is intentionally simple. The platform around it is the point.
 
 ```mermaid
 flowchart LR
-    user(["User"]) --> fe["frontend<br/>nginx, static UI"]
-    fe -- "/api, /r" --> api["api<br/>FastAPI"]
-    api -- "cache, queue click" --> redis[("Redis<br/>cache + click queue")]
+    fe["frontend<br/>nginx, static UI"] -- "/api, /r" --> api["api<br/>FastAPI"]
+    api -- "queue click" --> redis[("Redis<br/>cache, queue")]
     redis -- "drain" --> worker["worker<br/>click counter"]
-    worker -- "batch update" --> pg[("Postgres<br/>links + counts")]
-    api -- "read / write links" --> pg
+    worker -- "batch" --> pg[("Postgres")]
+    api -- "links" --> pg
 
-    classDef start fill:#f1f5f9,stroke:#64748b,color:#0f172a
     classDef step fill:#e0e7ff,stroke:#4f46e5,color:#1e1b4b
     classDef store fill:#fef3c7,stroke:#d97706,color:#78350f
-    class user start
     class fe,api,worker step
     class redis,pg store
 ```
