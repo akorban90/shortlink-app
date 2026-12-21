@@ -1,10 +1,10 @@
-# Shortlink — a production-style DevOps platform
+# Shortlink - a production-style DevOps platform
 
 [![CI](https://github.com/akorban90/shortlink-app/actions/workflows/ci.yml/badge.svg)](https://github.com/akorban90/shortlink-app/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/akorban90/shortlink-app/actions/workflows/codeql.yml/badge.svg)](https://github.com/akorban90/shortlink-app/actions/workflows/codeql.yml)
 
 A small URL shortener used as the workload for an **end-to-end, production-style DevOps platform**:
-secure CI/CD, infrastructure as code, Kubernetes, GitOps, observability, policy and disaster recovery —
+secure CI/CD, infrastructure as code, Kubernetes, GitOps, observability, policy and disaster recovery -
 built first on **Google Cloud**, then ported to **AWS**.
 
 The app is intentionally simple. The platform around it is the point.
@@ -75,5 +75,5 @@ Related repositories (added in later phases): `shortlink-infra` (Terraform) · `
 
 ## Documentation
 
-- [Phase 1 walkthrough — what was built and why](docs/phase-1-ci.md)
+- [Phase 1 walkthrough - what was built and why](docs/phase-1-ci.md)
 - Architecture decision records: [docs/adr](docs/adr)

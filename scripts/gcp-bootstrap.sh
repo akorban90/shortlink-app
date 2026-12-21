@@ -81,7 +81,7 @@ if ! gcloud iam workload-identity-pools describe "${POOL}" --location=global >/d
   gcloud iam workload-identity-pools create "${POOL}" --location=global --display-name="GitHub Actions"
 fi
 
-step "OIDC provider '${PROVIDER}' — trusts GitHub tokens only from ${GITHUB_REPO} on main"
+step "OIDC provider '${PROVIDER}' - trusts GitHub tokens only from ${GITHUB_REPO} on main"
 # The attribute condition is the security boundary: a token from any other repo, a fork,
 # or a pull request branch is rejected by Google before it can impersonate anything.
 CONDITION="assertion.repository == '${GITHUB_REPO}' && assertion.ref == 'refs/heads/main'"
@@ -107,7 +107,7 @@ WIF_PROVIDER="projects/${PROJECT_NUMBER}/locations/global/workloadIdentityPools/
 
 cat <<EOF
 
-✅ Done. Add these as GitHub *variables* (not secrets — none of them is sensitive):
+✅ Done. Add these as GitHub *variables* (not secrets - none of them is sensitive):
    Repo → Settings → Secrets and variables → Actions → Variables tab → New repository variable
 
    GCP_PROJECT_ID       = ${PROJECT_ID}

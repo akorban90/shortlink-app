@@ -1,7 +1,7 @@
-# Phase 1 — Secure CI pipeline
+# Phase 1 - Secure CI pipeline
 
 **Goal:** every change is linted, tested, integration-tested, built into a container, scanned
-for vulnerabilities, and — on `main` only — pushed to Google Artifact Registry and signed.
+for vulnerabilities, and - on `main` only - pushed to Google Artifact Registry and signed.
 No cloud keys are stored anywhere.
 
 This page explains *what* each piece does, *why* it's done that way in production, and what
@@ -15,9 +15,9 @@ Three services, deliberately shaped like a real system rather than a single "hel
 
 | | Pattern it demonstrates |
 |---|---|
-| **api** | Stateless HTTP service — can scale horizontally behind a load balancer |
-| **worker** | Background consumer — decoupled from request latency via a queue |
-| **frontend** | Static assets + reverse proxy — the edge of the system |
+| **api** | Stateless HTTP service - can scale horizontally behind a load balancer |
+| **worker** | Background consumer - decoupled from request latency via a queue |
+| **frontend** | Static assets + reverse proxy - the edge of the system |
 
 **Why a queue for clicks?** A redirect must be fast. If every click did `UPDATE links SET clicks = clicks + 1`,
 Postgres would sit on the hot path and a slow database would slow down every redirect. Instead the API
@@ -27,7 +27,7 @@ aggregated counts. This is the same idea as SQS/PubSub + consumer in bigger syst
 **Cache-aside:** redirects first check Redis (`link:<code>`), fall back to Postgres, then populate the cache
 with a 1-hour TTL.
 
-### Health endpoints — liveness vs readiness
+### Health endpoints - liveness vs readiness
 
 | Endpoint | Question it answers | Checks dependencies? | Used for |
 |---|---|---|---|
@@ -39,7 +39,7 @@ with a 1-hour TTL.
 
 ### Observability hooks (used properly in phase 5)
 - **`/metrics`** exposes Prometheus counters/histograms. Labels use the *route template* (`/r/{code}`), not the
-  raw path — otherwise each short code creates a new time series (a "cardinality explosion").
+  raw path - otherwise each short code creates a new time series (a "cardinality explosion").
 - **JSON logs** to stdout, one event per line. Containers should never write log files; the platform collects stdout.
 
 ### Graceful shutdown
@@ -83,9 +83,9 @@ Fixes, in order:
 
 ## 3. Docker Compose (`compose.yaml`)
 
-- **`depends_on: condition: service_healthy`** — the API waits until Postgres *accepts connections*, not
+- **`depends_on: condition: service_healthy`** - the API waits until Postgres *accepts connections*, not
   just until its container has started. This removes a whole class of "works on second try" bugs.
-- **YAML anchor** (`x-app-env: &app-env`) — shared env vars defined once.
+- **YAML anchor** (`x-app-env: &app-env`) - shared env vars defined once.
 - The same Compose file runs in CI (integration job), so "works on my machine" = "works in CI".
 
 ---
@@ -111,17 +111,17 @@ Each stage only runs if the previous one passed. Cheap/fast checks first, expens
 | `persist-credentials: false` on checkout | Doesn't leave the token in `.git/config` for later steps to abuse. |
 | `concurrency` | A new push to a PR cancels the outdated run (saves minutes); runs on `main` always complete. |
 
-### Linting — four linters, four languages
+### Linting - four linters, four languages
 `ruff` (Python, incl. bandit security rules) · `hadolint` (Dockerfiles) · `shellcheck` (bash) · `actionlint` (the workflows themselves).
 
 ### Build → scan → push → sign
 
-1. **Build locally** (`load: true`) — the image stays on the runner.
-2. **Scan (report)** — Trivy, MEDIUM and above → SARIF → GitHub **Security tab**. Never fails.
-3. **Scan (gate)** — Trivy, HIGH/CRITICAL, `ignore-unfixed: true`, `exit-code: 1`.
-   `ignore-unfixed` means "fail only if a fix exists" — you can't action a CVE nobody has patched yet,
+1. **Build locally** (`load: true`) - the image stays on the runner.
+2. **Scan (report)** - Trivy, MEDIUM and above → SARIF → GitHub **Security tab**. Never fails.
+3. **Scan (gate)** - Trivy, HIGH/CRITICAL, `ignore-unfixed: true`, `exit-code: 1`.
+   `ignore-unfixed` means "fail only if a fix exists" - you can't action a CVE nobody has patched yet,
    and failing on those would train people to ignore the gate.
-4. **Authenticate to GCP** — see section 5.
+4. **Authenticate to GCP** - see section 5.
 5. **Push** with tag `sha-<full commit>`. BuildKit also attaches an **SBOM** (list of every package in the image)
    and **SLSA provenance** (who built it, from which commit, with which workflow).
 6. **Sign** with **cosign keyless**: no private key to manage. Sigstore issues a short-lived certificate bound to
@@ -180,7 +180,7 @@ quiet. Planned follow-ups: a scheduled rebuild/rescan (phase 4, with versioned t
 The old way: create a service-account JSON key, paste it into a GitHub secret. That key never expires,
 can be exfiltrated by any compromised step, and is a top cause of cloud breaches.
 
-The new way — **no secret exists at all**:
+The new way - **no secret exists at all**:
 
 ```mermaid
 sequenceDiagram
@@ -201,7 +201,7 @@ sequenceDiagram
 
 The **attribute condition** in [`scripts/gcp-bootstrap.sh`](../scripts/gcp-bootstrap.sh) is the security boundary:
 a token from another repo, a fork, or a PR branch is rejected by Google before it can impersonate anything.
-And the service account can only write to *one* Artifact Registry repository — nothing else in the project.
+And the service account can only write to *one* Artifact Registry repository - nothing else in the project.
 
 The four values CI needs (`GCP_PROJECT_ID`, `GCP_REGION`, `GCP_WIF_PROVIDER`, `GCP_SERVICE_ACCOUNT`) are stored as
 GitHub **variables**, not secrets, because none of them is sensitive. Knowing them gets an attacker nothing without
@@ -240,7 +240,7 @@ into Terraform in phase 2: the Google provider already retries IAM calls that fa
 
 - **Dependabot** (`.github/dependabot.yml`) opens weekly PRs for GitHub Actions SHAs, pip packages, base-image digests
   and Compose images. Minor/patch updates are grouped to reduce noise. CI proves each update is safe.
-- **CodeQL** (`.github/workflows/codeql.yml`) is SAST — it analyses *our* code (Python, JavaScript and the workflows)
+- **CodeQL** (`.github/workflows/codeql.yml`) is SAST - it analyses *our* code (Python, JavaScript and the workflows)
   for injection, unsafe deserialisation etc. Trivy covers *dependencies*; CodeQL covers *our code*. You need both.
 
 ---
@@ -273,11 +273,11 @@ cosign verify "$IMAGE" \
 docker buildx imagetools inspect "$IMAGE" --format '{{ json .SBOM }}' | head
 ```
 
-## 9. Exercises (do these — they're how it sticks)
+## 9. Exercises (do these - they're how it sticks)
 
 1. **Break the gate.** In a branch, change the api base image to an old one (e.g. `python:3.11-slim-bullseye`). Open a PR. Watch Trivy fail. Read the table. Revert.
 2. **Break the tests.** Make `validate_url` accept `ftp://`. Which job fails? Does `build` run?
-3. **Prove the trust boundary.** Push to a non-main branch with the build job forced to `PUBLISH=true`. The GCP auth step should be **denied** — read the error.
+3. **Prove the trust boundary.** Push to a non-main branch with the build job forced to `PUBLISH=true`. The GCP auth step should be **denied** - read the error.
 4. **Tamper test.** Pull a signed image, re-tag and push it under a different name, then run `cosign verify` on the new name. What happens and why?
 5. **Liveness vs readiness.** `docker compose stop postgres`, then curl `/healthz` and `/readyz`. Explain the difference to someone.
 
@@ -289,7 +289,7 @@ docker buildx imagetools inspect "$IMAGE" --format '{{ json .SBOM }}' | head
 - What is an SBOM and what is provenance? Who consumes them?
 - How does keyless signing work if there's no key? What stops someone signing their own image as you?
 - Why `ignore-unfixed` on the vulnerability gate?
-- Liveness vs readiness — what goes wrong if you get them backwards?
+- Liveness vs readiness - what goes wrong if you get them backwards?
 - Your Dockerfile runs `apt-get upgrade`, yet a scan finds CVEs that were fixed weeks ago. Why, and how do you fix it
   without giving up the build cache?
 - A script creates a cloud identity and then fails on the next line with "does not exist". What's going on, and how
@@ -297,5 +297,5 @@ docker buildx imagetools inspect "$IMAGE" --format '{{ json .SBOM }}' | head
 
 ---
 
-**Next — phase 2:** move everything `gcp-bootstrap.sh` created into Terraform, then add the VPC, GKE cluster,
+**Next - phase 2:** move everything `gcp-bootstrap.sh` created into Terraform, then add the VPC, GKE cluster,
 Cloud SQL and Memorystore, with remote state and a CI pipeline that posts `terraform plan` on every PR.
