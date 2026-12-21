@@ -1,4 +1,4 @@
-# ADR 0002 — Keyless CI authentication with OIDC and Workload Identity Federation
+# ADR 0002 - Keyless CI authentication with OIDC and Workload Identity Federation
 
 **Status:** accepted · **Date:** 2026-12-14
 
@@ -18,5 +18,5 @@ access token impersonating a dedicated `github-ci` service account.
 ## Consequences
 - ✅ Nothing to rotate, nothing to leak; credentials expire on their own.
 - ✅ Pull requests and forks cannot publish images, by construction.
-- ❌ Slightly more setup (pool, provider, binding) — automated in `scripts/gcp-bootstrap.sh`, moved to Terraform in phase 2.
+- ❌ Slightly more setup (pool, provider, binding) - automated in `scripts/gcp-bootstrap.sh`, moved to Terraform in phase 2.
 - The AWS equivalent (phase 8) is an IAM OIDC identity provider + `AssumeRoleWithWebIdentity` with a `sub` condition.

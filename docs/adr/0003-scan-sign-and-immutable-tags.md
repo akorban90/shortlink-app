@@ -1,4 +1,4 @@
-# ADR 0003 — Scan before push, sign with Sigstore, immutable tags
+# ADR 0003 - Scan before push, sign with Sigstore, immutable tags
 
 **Status:** accepted · **Date:** 2026-12-14
 
@@ -14,7 +14,7 @@ and had no known, fixable critical vulnerabilities at build time.
 4. **SBOM + SLSA provenance** attached to every pushed image via BuildKit.
 
 ## Consequences
-- ✅ In phase 6, Kyverno admits only images signed by this workflow — a stolen registry credential is not enough to deploy.
+- ✅ In phase 6, Kyverno admits only images signed by this workflow - a stolen registry credential is not enough to deploy.
 - ✅ Any running image traces back to an exact commit and CI run.
 - ❌ A new CVE in a base image can block unrelated merges until it's patched. Mitigated by `ignore-unfixed`,
   Dependabot digest updates and, as a last resort, a time-boxed `.trivyignore` entry with a justification.
