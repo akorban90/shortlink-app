@@ -134,6 +134,45 @@ Each stage only runs if the previous one passed. Cheap/fast checks first, expens
 > it can never point to different content. `latest` is mutable by definition and makes it impossible to know what's running.
 > Human-friendly version tags (`v1.2.0`) come in phase 4, created by *re-tagging* the already-tested image ("build once, promote").
 
+### 🔎 What actually happened: the build cache froze our security updates
+
+A week after the first green run, CI ran again on the **same commit** and the Trivy gate blocked all three images:
+
+| Image | Package | CVE | Fixed in |
+|---|---|---|---|
+| api, worker | `passwd`, `login.defs` (shadow-utils) | CVE-2026-150246 (local privilege escalation) | `1:4.17.5-0+deb13u1` |
+| frontend | `busybox`, `busybox-binsh`, `ssl_client` | CVE-2026-124747, CVE-2026-38754 | `1.37.0-r35` |
+
+The Dockerfiles already run `apt-get upgrade` / `apk upgrade`, so why weren't the fixes installed? The build log said:
+
+```
+#11 [stage-1 2/5] RUN apt-get update && apt-get upgrade -y ...
+#11 CACHED
+```
+
+**Docker's cache key is the instruction text plus its parent layer and the build args it uses. It never looks at
+what the command would download.** The line hadn't changed, so BuildKit reused last week's layer from the GitHub
+Actions cache. An "upgrade" step therefore only helps on the first build after its line changes.
+
+**Fix:** a build arg that is part of that layer's cache key and changes once a day.
+
+```dockerfile
+ARG UPGRADE_DATE=unset
+RUN echo "OS package refresh: ${UPGRADE_DATE}" && apt-get update && apt-get upgrade -y ...
+```
+
+CI computes `date -u +%F` **once per job** and passes it to both Build and Push. Push relies on the cache to push
+*exactly* the image that was scanned. Computing the date twice could give two different dates if a job crosses
+midnight, and Push would then build a new image that was never scanned.
+
+Options considered (see the PR for the full comparison): `no-cache-filters` on the runtime stage (always fresh, but
+slower on every PR), relying only on base-image updates (reproducible, but blocked until upstream rebuilds), or
+`.trivyignore` (wrong for fixable CVEs). The daily cache-bust keeps fixes at most a day old and PR builds fast.
+
+**What this does *not* cover:** images already in the registry are never rebuilt or rescanned while the repo is
+quiet. Planned follow-ups: a scheduled rebuild/rescan (phase 4, with versioned tags) and minimal base images
+(distroless or Wolfi) so there's less to patch at all (phase 6).
+
 ---
 
 ## 5. Keyless authentication: GitHub OIDC → GCP Workload Identity Federation
@@ -251,6 +290,8 @@ docker buildx imagetools inspect "$IMAGE" --format '{{ json .SBOM }}' | head
 - How does keyless signing work if there's no key? What stops someone signing their own image as you?
 - Why `ignore-unfixed` on the vulnerability gate?
 - Liveness vs readiness — what goes wrong if you get them backwards?
+- Your Dockerfile runs `apt-get upgrade`, yet a scan finds CVEs that were fixed weeks ago. Why, and how do you fix it
+  without giving up the build cache?
 - A script creates a cloud identity and then fails on the next line with "does not exist". What's going on, and how
   do you make the script robust to it?
 
