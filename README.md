@@ -12,7 +12,7 @@ The app is intentionally simple. The platform around it is the point.
 ## Architecture
 
 ```mermaid
-flowchart LR
+flowchart TB
     fe["frontend<br/>nginx, static UI"] -- "/api, /r" --> api["api<br/>FastAPI"]
     api -- "queue click" --> redis[("Redis<br/>cache, queue")]
     redis -- "drain" --> worker["worker<br/>click counter"]
