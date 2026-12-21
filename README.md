@@ -13,12 +13,36 @@ The app is intentionally simple. The platform around it is the point.
 
 ```mermaid
 flowchart LR
-    user((User)) --> fe[frontend<br/>nginx, static UI]
-    fe -- /api, /r --> api[api<br/>FastAPI]
-    api -- links --> pg[(Postgres)]
-    api -- cache + click queue --> redis[(Redis)]
-    worker[worker<br/>click counter] -- drain queue --> redis
-    worker -- batch update --> pg
+    user(["User"])
+
+    subgraph app["Shortlink services"]
+        direction LR
+        fe["frontend<br/>nginx, static UI"]
+        api["api<br/>FastAPI"]
+        worker["worker<br/>click counter"]
+    end
+
+    subgraph data["Data"]
+        direction TB
+        redis[("Redis<br/>cache + click queue")]
+        pg[("Postgres<br/>links + click counts")]
+    end
+
+    user --> fe
+    fe -- "/api, /r" --> api
+    api -- "read / write links" --> pg
+    api -- "cache, queue clicks" --> redis
+    worker -- "drain queue" --> redis
+    worker -- "batch update" --> pg
+
+    classDef start fill:#f1f5f9,stroke:#64748b,color:#0f172a
+    classDef svc fill:#e0e7ff,stroke:#4f46e5,color:#1e1b4b
+    classDef store fill:#fef3c7,stroke:#d97706,color:#78350f
+    class user start
+    class fe,api,worker svc
+    class redis,pg store
+    style app fill:transparent,stroke:#94a3b8,stroke-dasharray:4 3
+    style data fill:transparent,stroke:#94a3b8,stroke-dasharray:4 3
 ```
 
 | Service | What it does | Why it exists (platform-wise) |
@@ -30,17 +54,47 @@ flowchart LR
 ## CI/CD pipeline (phase 1)
 
 ```mermaid
-flowchart LR
-    pr[Push / PR] --> lint[Lint<br/>ruff · hadolint<br/>shellcheck · actionlint]
-    pr --> test[Unit tests<br/>pytest]
-    lint --> int[Integration<br/>docker compose<br/>+ smoke test]
-    test --> int
-    int --> build[Build image]
-    build --> scan{Trivy gate<br/>HIGH/CRITICAL}
-    scan -- fail --> stop[❌ blocked]
-    scan -- pass, main only --> auth[OIDC → GCP<br/>no stored keys]
-    auth --> push[Push to<br/>Artifact Registry<br/>+ SBOM + provenance]
-    push --> sign[cosign keyless<br/>signature]
+flowchart TB
+    pr(["Push or pull request"])
+
+    subgraph s1["1. Check: every push and PR"]
+        direction LR
+        lint["Lint<br/>ruff, hadolint,<br/>shellcheck, actionlint"]
+        test["Unit tests<br/>pytest"]
+        int["Integration test<br/>docker compose<br/>+ smoke test"]
+        lint --> int
+        test --> int
+    end
+
+    subgraph s2["2. Build and scan"]
+        build["Build image"] --> gate{"Trivy gate<br/>fixable HIGH<br/>or CRITICAL?"}
+    end
+
+    blocked["Blocked<br/>nothing is pushed"]
+
+    subgraph s3["3. Publish: main only"]
+        direction LR
+        auth["Log in to GCP<br/>OIDC, no stored keys"] --> push["Push to<br/>Artifact Registry<br/>+ SBOM, provenance"] --> sign["Sign<br/>cosign keyless"]
+    end
+
+    pr --> s1
+    s1 --> s2
+    gate -- "found" --> blocked
+    gate -- "clean" --> s3
+
+    classDef start fill:#f1f5f9,stroke:#64748b,color:#0f172a
+    classDef step fill:#e0e7ff,stroke:#4f46e5,color:#1e1b4b
+    classDef gate fill:#fef3c7,stroke:#d97706,color:#78350f
+    classDef ok fill:#dcfce7,stroke:#16a34a,color:#14532d
+    classDef bad fill:#fee2e2,stroke:#dc2626,color:#7f1d1d
+    class pr start
+    class lint,test,int,build step
+    class gate gate
+    class auth,push,sign ok
+    class blocked bad
+    style s1 fill:transparent,stroke:#94a3b8,stroke-dasharray:4 3
+    style s2 fill:transparent,stroke:#94a3b8,stroke-dasharray:4 3
+    style s3 fill:transparent,stroke:#16a34a,stroke-dasharray:4 3
 ```
 
 **Security highlights**
