@@ -49,6 +49,21 @@ flowchart LR
 - **Signed, attested images.** Every pushed image has a Sigstore signature, an SBOM and SLSA provenance. Tags are immutable (`sha-<commit>`).
 - **Supply chain hygiene.** Actions pinned to commit SHAs, base images pinned to digests, Dependabot for all of them, CodeQL for our own code.
 - **Hardened containers.** Multi-stage builds, non-root numeric UIDs, no pip in runtime images, OS packages patched at build time.
+- **Protected `main`.** Changes land only through pull requests with all 10 CI checks green; no force pushes, no bypass. Secret scanning and push protection are on.
+
+**Verify it yourself:** every image on `main` is signed by this repo's CI workflow, and anyone can check:
+
+```bash
+cosign verify europe-west1-docker.pkg.dev/foo-it2/shortlink/api:sha-<commit> \
+  --certificate-oidc-issuer=https://token.actions.githubusercontent.com \
+  --certificate-identity=https://github.com/akorban90/shortlink-app/.github/workflows/ci.yml@refs/heads/main
+```
+
+### Lessons from real runs
+
+- **The Trivy gate blocked a release, and found a caching bug.** A week after the first green run, the same commit failed on newly published CVEs, even though the Dockerfiles run `apt-get upgrade`. Docker's cache key is the instruction text, not what it downloads, so the upgrade layer had been reused for a week. Fixed with a daily cache-bust build arg ([#2](https://github.com/akorban90/shortlink-app/pull/2), [write-up](docs/phase-1-ci.md#-what-actually-happened-the-build-cache-froze-our-security-updates)).
+- **IAM eventual consistency broke the bootstrap.** A newly created service account "did not exist" one second later. Fixed with retry and exponential backoff that still fails on real errors ([#1](https://github.com/akorban90/shortlink-app/pull/1), [write-up](docs/phase-1-ci.md#-what-actually-happened-while-running-the-bootstrap)).
+- **One identity, two trust systems, zero keys.** The same GitHub OIDC token is trusted by Google Cloud (login through Workload Identity Federation) and by Sigstore (keyless signing). Nothing secret is stored anywhere ([write-up](docs/phase-1-ci.md#5-keyless-authentication-github-oidc--gcp-workload-identity-federation)).
 
 ## Run it locally
 
@@ -62,7 +77,7 @@ make test lint                     # unit tests and linters (needs Python 3.13 +
 
 | Phase | Topic | Status |
 |---|---|---|
-| 1 | CI: tests, scanning, SBOM, signing, keyless auth to GCP | ✅ |
+| 1 | CI: tests, scanning, SBOM, signing, keyless auth to GCP | ✅ verified (Dec 2026) |
 | 2 | Terraform: VPC, GKE, Cloud SQL, Memorystore, remote state, CI for IaC | ⏳ |
 | 3 | Kubernetes platform: ingress, cert-manager, External Secrets, Helm charts, autoscaling | ⏳ |
 | 4 | GitOps with Argo CD, environment promotion, canary releases (Argo Rollouts), semantic versioning | ⏳ |
